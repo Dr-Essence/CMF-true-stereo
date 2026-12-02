@@ -1,0 +1,42 @@
+name: Build module
+
+# Runs the off-device tests and builds the flashable zip on every branch push,
+# as an artifact of the run (GitHub Actions), without a release: nothing is
+# tagged or published, and update.json is not touched, so Magisk offers it to
+# no one. Test builds are handed out from here; releases stay with release.yml
+# (a version tag, or a run by hand). Started by hand, it builds the branch
+# picked.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests
+        run: sh tests/run-tests.sh
+
+      - name: Build
+        run: |
+          VER=$(grep '^version=' module.prop | cut -d= -f2-)
+          # The commit in the name: a test build is told apart from the
+          # release of the same version, and from another test build.
+          ZIP="CMF-true-stereo-$VER-$(git rev-parse --short HEAD).zip"
+          ./build.sh "$ZIP"
+          sha256sum "$ZIP"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      # The download is a zip holding the module's zip: unpack it once, then
+      # install the zip inside from Magisk.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CMF-true-stereo
+          path: ${{ env.ZIP }}
+          retention-days: 30

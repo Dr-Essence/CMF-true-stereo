@@ -118,7 +118,8 @@ release, covers every command, setting, safety net and fix in one place (source 
   (214 in all, passing in mksh, dash and bash). Needs on the phone: boot with the earphones
   attached; `status` then shows `card: 1 (mt6878-mt6369)` and the earpiece engages while music
   plays on the speaker; plugged in and out again without a reboot, the same; while they play,
-  the earpiece stays off.
+  the earpiece stays off. The test build is the *Build module* artifact of this branch in
+  GitHub Actions; no release until the phone test passes.
 - After a Nothing OS update (the CMF Phone 1 is expected to get security updates only, which
   can still replace the audio files): check the vendor file hashes and add the new build.
   Until then the module refuses Stereo on it and stays in Mono.
@@ -829,7 +830,7 @@ function changes the level, so the library's ceilings are exact.
 ### Checks
 
 ```sh
-sh tests/run-tests.sh      # 198 checks; run under sh, dash, mksh and busybox sh
+sh tests/run-tests.sh      # 214 checks; run under sh, dash, mksh and busybox sh
 sh hal-swap/run.sh         # the HAL patch in qemu-aarch64 (needs clang, ld.lld, qemu)
 sh protect/build.sh        # the library rebuilds byte for byte (needs the NDK)
 ./build.sh                 # the flashable zip
@@ -838,6 +839,11 @@ sh protect/build.sh        # the library rebuilds byte for byte (needs the NDK)
 Every vendor file is patched only after its hash proves it is the analysed build, and the
 result is hashed again; `hal-swap/run.sh` checks the bytes `channels.sh` writes against the
 assembled patch.
+
+Every branch push runs the tests and builds the zip in GitHub Actions (*Build module*): the
+zip, named with its commit, is the run's artifact. Nothing is tagged or published and
+`update.json` is not touched, so test builds reach no one through Magisk. Releases are made
+only by `release.yml` (a version tag, or a run by hand).
 
 ---
 
