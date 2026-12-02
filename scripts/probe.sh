@@ -28,6 +28,9 @@ else
     elif "$TINYMIX" get 2>&1 | grep -qi 'no control specified'; then echo new
     else echo old; fi
   }
+  # Without common.sh: tinymix's own default card. The card list is recorded
+  # below (/proc/asound/cards), so a USB card in front of the phone's shows.
+  _card_args() { :; }
 fi
 
 OUT_BASE=${1:-/sdcard}
@@ -78,12 +81,13 @@ say "  [2/11] ALSA topology"
   if find_tinymix; then
     sec "tinymix binary"; echo "$TINYMIX"; echo "style=$(tinymix_style)"
     sec "tinymix controls"
+    # shellcheck disable=SC2046
     if [ "$(tinymix_style)" = new ]; then
-      "$TINYMIX" controls 2>&1
+      "$TINYMIX" $(_card_args) controls 2>&1
       sec "tinymix contents"
-      "$TINYMIX" contents 2>&1
+      "$TINYMIX" $(_card_args) contents 2>&1
     else
-      "$TINYMIX" 2>&1
+      "$TINYMIX" $(_card_args) 2>&1
     fi
   else
     echo "NO TINYMIX FOUND."

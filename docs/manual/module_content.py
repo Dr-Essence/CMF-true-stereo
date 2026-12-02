@@ -1185,7 +1185,7 @@ so this step is not what is holding stereo back on this device.</pre>
 <tr><td><code>REQUIRE_SPEAKER_ROUTE</code></td><td>0, 1</td><td>0</td></tr>
 <tr><td><code>GUARD_CTL</code> / <code>GUARD_VALUE</code></td><td>mixer control / value</td><td>empty (CMF Phone 1: <code>aw_dev_0_switch</code> / <code>Enable</code>)</td></tr>
 <tr><td><code>PLAYBACK_CTL</code> / <code>PLAYBACK_VALUE</code></td><td>controls separated by <code>|</code> / value</td><td>empty / 1 (CMF Phone 1: six DSP task switches / 1)</td></tr>
-<tr><td><code>MIXER_CARD</code></td><td>ALSA card number</td><td>empty (card 0)</td></tr>
+<tr><td><code>MIXER_CARD</code></td><td>ALSA card number</td><td>empty (the phone's own card)</td></tr>
 <tr><td><code>CHANNELS</code></td><td>mono, stereo</td><td>mono</td></tr>
 <tr><td><code>STEREO_ATTEN_DB</code></td><td>0&ndash;30 (dB)</td><td>6</td></tr>
 <tr><td><code>SPEAKER_BOOST</code></td><td>0&ndash;6 (dB)</td><td>0</td></tr>
@@ -1259,8 +1259,8 @@ PLAYBACK_VALUE='1'</pre>
 
 {"title": "MIXER_CARD",
  "html": """
-<p>The ALSA sound card to talk to. Empty (default) means <code>tinymix</code>'s default, card 0, which is right on essentially every phone.</p>
-<p><strong>When to change it:</strong> only if a probe shows several sound cards and the routing is on another one.</p>
+<p>The ALSA sound card to talk to. Empty (default) means the phone's own card: the first one in <code>/proc/asound/cards</code> that is not a USB audio device, looked up on every mixer call. USB-C earphones or a USB audio adapter attached while the phone boots can take card 0, and the phone's card is then card 1 until the next reboot; <code>stereoctl status</code> shows the card in use.</p>
+<p><strong>When to change it:</strong> only if a probe shows several built-in sound cards and the routing is on another one. A number set here stays after a reboot, when the cards may be numbered differently.</p>
 """},
 
 {"title": "CHANNELS",

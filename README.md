@@ -99,6 +99,26 @@ release, covers every command, setting, safety net and fix in one place (source 
 - How the speaker holds up to long, loud stereo listening.
 
 **Pending**
+- **Fix on branch `claude/phone-sound-card`, not released, not yet tested on the phone: stereo
+  stopped after a boot with USB-C earphones attached** (reported 2 December, v1.0.9-beta: only
+  the speaker played, and `stereoctl status` said `playback: idle` while music played). ALSA
+  numbers the sound cards in the order they register, and tinymix reads card 0 unless told
+  otherwise. On the phone, `/proc/asound/cards` listed `0 [Audio]: USB-Audio - AB13X USB Audio`
+  and `1 [mt6878mt6369]: mt6878-mt6369`: the earphones' USB audio adapter, attached during the
+  boot of 1 December 19:04, had taken card 0, and `tinymix get "RCV Mux"` answered
+  `Invalid mixer control`. Every mixer read and write went to the adapter: `status` showed
+  `now=<missing>` for all three controls, the log `mixer control not found`, the speaker
+  amp's guard could not be read, and the playback switches neither, so the daemon fell back
+  to `/proc/asound`, where music on this phone never shows. Now every mixer call goes to the
+  phone's own card, the first one in `/proc/asound/cards` whose driver is not USB-Audio, looked
+  up on each call without starting a process, so it is right whatever was attached at boot,
+  with no restart. `MIXER_CARD` still decides when set; `stereoctl status` shows the card;
+  `scan`, `dump`, `diff` and the probe list the same card. Checked: 16 new off-device checks
+  with the phone's own card list and a stand-in tinymix that answers only on the phone's card
+  (214 in all, passing in mksh, dash and bash). Needs on the phone: boot with the earphones
+  attached; `status` then shows `card: 1 (mt6878-mt6369)` and the earpiece engages while music
+  plays on the speaker; plugged in and out again without a reboot, the same; while they play,
+  the earpiece stays off.
 - After a Nothing OS update (the CMF Phone 1 is expected to get security updates only, which
   can still replace the audio files): check the vendor file hashes and add the new build.
   Until then the module refuses Stereo on it and stays in Mono.

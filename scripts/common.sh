@@ -137,8 +137,64 @@ tinymix_style() {
   if tinymix_ready; then echo "$TINYMIX_STYLE"; else echo unknown; fi
 }
 
+# The sound card every mixer read and write goes to.
+#
+# ALSA numbers the cards in the order they register, and tinymix reads card 0
+# unless told otherwise. The phone's own card (mt6878-mt6369 on the CMF Phone
+# 1) is card 0 only while nothing registers before it: USB-C earphones or a USB
+# audio adapter attached while the phone boots can take card 0, and the
+# phone's card is then card 1 until the next reboot. Measured on the phone (2
+# December, v1.0.9-beta): "AB13X USB Audio" at 0, mt6878-mt6369 at 1 since a
+# boot with the adapter in; tinymix on card 0 answered "Invalid mixer control"
+# for every control, so the earpiece was never switched on, the speaker amp's
+# guard could not be read, and playback was never detected ("idle").
+#
+# MIXER_CARD in stereo.conf still decides when it is set. Otherwise the card
+# is the first one in /proc/asound/cards whose driver is not USB-Audio (the
+# driver name snd-usb-audio gives every USB card, as the phone listed it).
+# Looked up on every call, with the shell's own read and no process started,
+# so the card is right whatever was plugged in at boot, without a restart.
+# Unreadable list, or no such card: no -D, tinymix's default, as before.
+ASOUND=${ASOUND:-/proc/asound}
+
+mixer_card() {
+  if [ -n "${MIXER_CARD:-}" ]; then
+    echo "$MIXER_CARD"
+    return 0
+  fi
+  [ -r "$ASOUND/cards" ] || return 1
+  # A card's first line: " 1 [mt6878mt6369   ]: mt6878-mt6369 - mt6878-mt6369".
+  # Its second line is free text (the card's long name), which can also start
+  # with a digit, so a card line needs a number and then "[".
+  while read -r _n _rest; do
+    case $_n in ''|*[!0-9]*) continue ;; esac
+    case $_rest in '['*) ;; *) continue ;; esac
+    case $_rest in *']: USB-Audio - '*) continue ;; esac
+    echo "$_n"
+    return 0
+  done < "$ASOUND/cards"
+  return 1
+}
+
 _card_args() {
-  [ -n "$MIXER_CARD" ] && echo "-D $MIXER_CARD"
+  _card=$(mixer_card) && echo "-D $_card"
+}
+
+# What status shows: the card used and its name, e.g. "1 (mt6878-mt6369)".
+mixer_card_desc() {
+  _card=$(mixer_card) || { echo "default (card list not readable)"; return 0; }
+  _name=
+  if [ -r "$ASOUND/cards" ]; then
+    while read -r _n _rest; do
+      [ "$_n" = "$_card" ] || continue
+      case $_rest in '['*']: '*) _name=${_rest#*]: }; _name=${_name%% - *}; break ;; esac
+    done < "$ASOUND/cards"
+  fi
+  if [ -n "${MIXER_CARD:-}" ]; then
+    echo "$_card${_name:+ ($_name)}, set by MIXER_CARD"
+  else
+    echo "$_card${_name:+ ($_name)}"
+  fi
 }
 
 # Turn what tinymix prints into something tinymix will accept back.
@@ -622,9 +678,11 @@ mixer_snapshot() {
   # mixer_snapshot <file>
   tinymix_ready || return 1
   if [ "$TINYMIX_STYLE" = new ]; then
-    "$TINYMIX" contents 2>/dev/null > "$1"
+    # shellcheck disable=SC2046
+    "$TINYMIX" $(_card_args) contents 2>/dev/null > "$1"
   else
-    "$TINYMIX" 2>/dev/null > "$1"
+    # shellcheck disable=SC2046
+    "$TINYMIX" $(_card_args) 2>/dev/null > "$1"
   fi
   [ -s "$1" ]
 }

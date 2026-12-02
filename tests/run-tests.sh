@@ -13,6 +13,9 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL - $1"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (want '$3', got '$2')"; fi; }
 
 export DATADIR="$TMP/data" MODDIR="$ROOT"
+# No sound card list unless a test gives one: the machine running the tests
+# may have cards of its own, and tinymix would then be handed its numbers.
+export ASOUND="$TMP/no-asound"
 mkdir -p "$DATADIR/state"
 . "$ROOT/scripts/common.sh"
 
@@ -256,6 +259,92 @@ check "unrunnable binary reported unknown" "$(tinymix_style)" "unknown"
 unset TINYMIX_STYLE
 ctl_set 'Receiver Switch' 1 2>/dev/null
 check "unknown style refuses to write" "$?" "1"
+unset TINYMIX TINYMIX_STYLE
+
+echo "sound card"
+# /proc/asound/cards as the phone listed it on 2 December: USB-C earphones
+# (a USB audio adapter) attached at boot took card 0, and the phone's own card
+# became card 1. tinymix reads card 0 unless told otherwise, so every control
+# was missing: no earpiece, no guard, playback never detected.
+mkdir -p "$TMP/asound"
+cat > "$TMP/asound/cards" <<'CARDS'
+ 0 [Audio          ]: USB-Audio - AB13X USB Audio
+                      Generic AB13X USB Audio at usb-11200000.xhci0-1, full speed
+ 1 [mt6878mt6369   ]: mt6878-mt6369 - mt6878-mt6369
+                      mt6878-mt6369
+CARDS
+ASOUND="$TMP/asound"; MIXER_CARD=
+check "USB card at 0: the phone's card is 1" "$(mixer_card)" "1"
+check "tinymix is told card 1" "$(_card_args)" "-D 1"
+check "status names it" "$(mixer_card_desc)" "1 (mt6878-mt6369)"
+
+# A stand-in tinymix: card 1 is the phone's, card 0 the USB adapter, which
+# has none of the phone's controls (what the phone answered for card 0).
+: > "$STUBLOG"
+cat > "$TMP/bin/tinymix-cards" <<'STUB'
+#!/bin/sh
+card=0
+if [ "$1" = -D ]; then card=$2; shift 2; fi
+case "$1" in
+  --help|-h) printf 'commands:\n\tget NAME|ID : x\n\tset NAME|ID VALUE : x\n'; exit 0 ;;
+  get)
+    [ "$card" = 1 ] || { echo 'Invalid mixer control' >&2; exit 1; }
+    case "$2" in
+      'RCV Mux')       echo 'Open, Mute, > Voice Playback, Test Mode,' ;;
+      aw_dev_0_switch) echo 'Enable' ;;
+      *) echo 'Invalid mixer control' >&2; exit 1 ;;
+    esac
+    exit 0 ;;
+  set) echo "CALLED:set:$card:$2:$3" >> "$STUBLOG"; exit 0 ;;
+  contents) [ "$card" = 1 ] && echo '0 ENUM 1 RCV Mux > Voice Playback'; exit 0 ;;
+esac
+exit 1
+STUB
+chmod +x "$TMP/bin/tinymix-cards"
+TINYMIX="$TMP/bin/tinymix-cards"; unset TINYMIX_STYLE
+check "reads reach the phone's card" "$(ctl_get 'RCV Mux')" "Voice Playback"
+ctl_set 'RCV Mux' 'Voice Playback'
+check "writes reach the phone's card" \
+  "$(grep -c '^CALLED:set:1:RCV Mux:Voice Playback$' "$STUBLOG")" "1"
+GUARD_CTL=aw_dev_0_switch; GUARD_VALUE=Enable
+check "the speaker amp's guard is read there" "$(guard_ok && echo yes || echo no)" "yes"
+GUARD_CTL=; GUARD_VALUE=
+mixer_snapshot "$TMP/snap.cards"
+check "stereoctl diff's snapshot reads it too" "$(grep -c 'RCV Mux' "$TMP/snap.cards")" "1"
+# The failure as it was: card 0 answers nothing.
+MIXER_CARD=0
+check "card 0, the adapter, has none of them (the bug)" "$(ctl_get 'RCV Mux' || echo missing)" "missing"
+check "MIXER_CARD still decides" "$(mixer_card)" "0"
+check "status says it was set" "$(mixer_card_desc)" "0 (USB-Audio), set by MIXER_CARD"
+MIXER_CARD=
+
+# Earphones plugged in after boot: the phone's card keeps 0.
+cat > "$TMP/asound/cards" <<'CARDS'
+ 0 [mt6878mt6369   ]: mt6878-mt6369 - mt6878-mt6369
+                      mt6878-mt6369
+ 1 [Audio          ]: USB-Audio - AB13X USB Audio
+                      Generic AB13X USB Audio at usb-11200000.xhci0-1, full speed
+CARDS
+check "USB card at 1: the phone's card is 0" "$(mixer_card)" "0"
+# A card's second line is free text and can start with a digit.
+cat > "$TMP/asound/cards" <<'CARDS'
+ 0 [Audio          ]: USB-Audio - 1More USB Audio
+                      1More USB Audio at usb-11200000.xhci0-1, full speed
+ 1 [mt6878mt6369   ]: mt6878-mt6369 - mt6878-mt6369
+                      mt6878-mt6369
+CARDS
+check "a long name starting with a digit is not a card" "$(mixer_card)" "1"
+# Only USB cards (the phone's not registered yet), or no list at all:
+# tinymix keeps its own default, as before.
+cat > "$TMP/asound/cards" <<'CARDS'
+ 0 [Audio          ]: USB-Audio - AB13X USB Audio
+                      Generic AB13X USB Audio at usb-11200000.xhci0-1, full speed
+CARDS
+check "only a USB card: none chosen" "$(mixer_card || echo none)" "none"
+check "only a USB card: no -D" "$(_card_args)" ""
+ASOUND="$TMP/no-asound"
+check "no card list: no -D" "$(_card_args)" ""
+check "no card list: status says so" "$(mixer_card_desc)" "default (card list not readable)"
 unset TINYMIX TINYMIX_STYLE
 
 echo "xml validation"
